@@ -41,6 +41,20 @@ else
 fi
 ds_log="$runtime_dir/dtsession.log"
 
+# Scope signal/process lookups to this session, not another desktop's.
+_my_sid="$(ps -o sid= -p $$ 2>/dev/null | tr -d '[:space:]')"
+case "$_my_sid" in
+    ''|0*|*[!0-9]*) _my_sid="" ;;
+esac
+[ "${#_my_sid}" -le 7 ] || _my_sid=""
+session_pkill() {
+    [ -n "$_my_sid" ] && pkill "$@" -s "$_my_sid" 2>/dev/null
+    return 0
+}
+session_pgrep() {
+    [ -n "$_my_sid" ] && pgrep "$@" -s "$_my_sid" >/dev/null 2>&1
+}
+
 # The property holds just the palette (*0*ColorPalette, *background,
 # *foreground), so comparing it whole is enough.  dtwm's own RESOURCE_MANAGER
 # writes (workspace and backdrop resources) do not touch it, so they cannot
@@ -69,12 +83,29 @@ save_palette() {
 rm_sig() { grep -a '^RESOURCE_MANAGER' "$store" 2>/dev/null | head -1; }
 
 # The panel watcher must not outlive the session: a leftover instance would see
-# the next session's palette as a change and restart its colour server.  CoW is
-# the session's window manager and is not restarted on its own, so cache its PID
-# and check it with kill -0 instead of forking pgrep every wakeup.
-cow_pid="$(pgrep -x cow 2>/dev/null | head -1)"
+# the next session's palette as a change and restart its colour server.  Prefer
+# the session leader recorded by run-session.sh, falling back to a cached CoW
+# PID only when the script is run outside a recorded session; check either with
+# kill -0 instead of forking pgrep every wakeup.
+session_pid=""
+if [ -r "$runtime_dir/session.pid" ]; then
+    IFS= read -r session_pid <"$runtime_dir/session.pid" || session_pid=""
+fi
+case "$session_pid" in
+    ''|0*|*[!0-9]*) session_pid="" ;;
+esac
+[ "${#session_pid}" -le 7 ] || session_pid=""
+if [ -n "$session_pid" ]; then
+    cow_pid=""
+elif [ -n "$_my_sid" ]; then
+    cow_pid="$(pgrep -x cow -s "$_my_sid" 2>/dev/null | head -1)"
+else
+    cow_pid="$(pgrep -x cow 2>/dev/null | head -1)"
+fi
 session_alive() {
-    if [ -n "$cow_pid" ]; then
+    if [ -n "$session_pid" ]; then
+        kill -0 "$session_pid" 2>/dev/null
+    elif [ -n "$cow_pid" ]; then
         kill -0 "$cow_pid" 2>/dev/null
     else
         pgrep -x cow >/dev/null 2>&1
@@ -96,12 +127,12 @@ wait_store_change() {
 }
 
 restart_colour_server_and_panel() {
-    pkill -x dtsession 2>/dev/null
+    session_pkill -x dtsession
     for _ in 1 2 3 4 5 6; do
-        pgrep -x dtsession >/dev/null 2>&1 || break
+        session_pgrep -x dtsession || break
         sleep 0.5
     done
-    pkill -9 -x dtsession 2>/dev/null
+    session_pkill -9 -x dtsession
     sleep 1
     # Same invocation cde-session.sh uses: dtsession must not start a window
     # manager of its own, CoW is the one here.

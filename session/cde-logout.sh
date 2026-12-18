@@ -89,12 +89,16 @@ if valid_pid "$_spid" && kill -0 "$_spid" 2>/dev/null; then
     fi
     rm -f "$_rt_dir/session.pid" "$_rt_dir/tt-portmapper.pid"
 else
-    pkill -f '^/bin/sh .*/cde-palette-watch$' 2>/dev/null || true
-    pkill -x dtsession 2>/dev/null || true
-    pkill -x dtwm      2>/dev/null || true
-    pkill -x rpc.cmsd  2>/dev/null || true
-    pkill -x cow       2>/dev/null || true
-    sleep 1
-    pkill -x river     2>/dev/null || true
-    pkill -x ttsession 2>/dev/null || true
+    # No usable session PID file: still scope name-based signals to this
+    # logout helper's own session instead of touching an outer compositor.
+    _sid="$(ps -o sid= -p $$ 2>/dev/null | tr -d '[:space:]')"
+    if valid_pid "$_sid"; then
+        pkill -s "$_sid" -f '^/bin/sh .*/cde-palette-watch$' 2>/dev/null || true
+        for _proc in dtsession dtwm rpc.cmsd cow; do
+            pkill -x "$_proc" -s "$_sid" 2>/dev/null || true
+        done
+        sleep 1
+        pkill -x river -s "$_sid" 2>/dev/null || true
+        pkill -x ttsession -s "$_sid" 2>/dev/null || true
+    fi
 fi
