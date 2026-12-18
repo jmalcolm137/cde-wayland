@@ -20,8 +20,10 @@
 #include <X11/Xatom.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,10 +44,18 @@ usage(void)
 static int
 append_bytes(char **buf, size_t *len, size_t *cap, const char *src, size_t n)
 {
-    if (*len + n + 1 > *cap) {
+    if (n > SIZE_MAX - *len - 1)
+        return -1;
+    size_t need = *len + n + 1;
+    if (!*buf || need > *cap) {
         size_t ncap = *cap ? *cap : 4096;
-        while (*len + n + 1 > ncap)
+        while (ncap < need) {
+            if (ncap > SIZE_MAX / 2) {
+                ncap = need;
+                break;
+            }
             ncap *= 2;
+        }
         char *t = realloc(*buf, ncap);
         if (!t)
             return -1;
@@ -68,7 +78,9 @@ read_stream(FILE *f, char **buf, size_t *len, size_t *cap)
         if (append_bytes(buf, len, cap, tmp, n) < 0)
             return -1;
     }
-    return ferror(f) ? -1 : 0;
+    if (ferror(f))
+        return -1;
+    return 0;
 }
 
 /* Run the input through cpp without invoking a shell, returning its stdout
@@ -224,6 +236,7 @@ main(int argc, char **argv)
     char *text = NULL;
     size_t len = 0, cap = 0;
     char *existing = NULL;
+    size_t existing_len = 0;
     int i;
 
     for (i = 1; i < argc; i++) {
@@ -276,7 +289,8 @@ main(int argc, char **argv)
         if (XGetWindowProperty(dpy, root, rm, 0, 1000000, False, XA_STRING,
                                &type, &fmt, &nit, &after, &val) == Success &&
             val) {
-            fwrite(val, 1, nit, stdout);
+            if (type == XA_STRING && fmt == 8 && nit > 0)
+                fwrite(val, 1, nit, stdout);
             XFree(val);
         }
         XCloseDisplay(dpy);
@@ -309,6 +323,9 @@ main(int argc, char **argv)
         if (processed) {
             free(text);
             text = processed;
+            len = strlen(processed);
+        } else if (!quiet) {
+            fprintf(stderr, "xrdb: preprocessing failed; using input as-is\n");
         }
     }
     if (!text) {
@@ -317,18 +334,26 @@ main(int argc, char **argv)
             XCloseDisplay(dpy);
             return 1;
         }
+        len = 0;
     }
 
-    /* Read what is already there. */
+    /* Read what is already there.  XGetWindowProperty returns a length, not a
+     * NUL-terminated string, so never treat the value as a C string. */
     {
         unsigned char *val = NULL;
-        Atom type;
-        int fmt;
-        unsigned long nit, after;
+        Atom type = None;
+        int fmt = 0;
+        unsigned long nit = 0, after = 0;
         if (XGetWindowProperty(dpy, root, rm, 0, 1000000, False, XA_STRING,
                                &type, &fmt, &nit, &after, &val) == Success &&
-            val)
-            existing = (char *) val;   /* freed with XFree below */
+            val) {
+            if (type == XA_STRING && fmt == 8) {
+                existing = (char *) val;   /* freed with XFree below */
+                existing_len = (size_t) nit;
+            } else {
+                XFree(val);
+            }
+        }
     }
 
     /* Both -load and -merge add to the database rather than replacing it.  A
@@ -339,23 +364,37 @@ main(int argc, char **argv)
      * safe reading, and since the relayed value is merged last, what is loaded
      * still takes effect over the file sources. */
     {
-        size_t elen = strlen(text);
-        size_t xlen = existing ? strlen(existing) : 0;
+        size_t elen = len;
+        size_t xlen = existing ? existing_len : 0;
         (void) merge;
+        if (elen > SIZE_MAX - xlen - 2) {
+            free(text);
+            if (existing)
+                XFree(existing);
+            XCloseDisplay(dpy);
+            return 1;
+        }
         char *out = malloc(xlen + elen + 2);
         if (!out) {
+            free(text);
+            if (existing)
+                XFree(existing);
             XCloseDisplay(dpy);
             return 1;
         }
         if (xlen) {
             memcpy(out, existing, xlen);
-            if (xlen && existing[xlen - 1] != '\n')
+            if (existing[xlen - 1] != '\n')
                 out[xlen++] = '\n';
         }
         memcpy(out + xlen, text, elen);
         out[xlen + elen] = 0;
-        XChangeProperty(dpy, root, rm, XA_STRING, 8, PropModeReplace,
-                        (unsigned char *) out, (int) (xlen + elen));
+        if (xlen + elen <= (size_t) INT_MAX) {
+            XChangeProperty(dpy, root, rm, XA_STRING, 8, PropModeReplace,
+                            (unsigned char *) out, (int) (xlen + elen));
+        } else if (!quiet) {
+            fprintf(stderr, "xrdb: resource database too large to load\n");
+        }
         free(out);
     }
 
