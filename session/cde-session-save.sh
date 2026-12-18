@@ -9,9 +9,11 @@
 # that marker.  Their command line and working directory are what a session
 # manager needs to bring them back.
 #
-# The result is written to $CDE_SESSION_DIR/session, one client per line:
-#
-#     <cwd> TAB <shell-quoted argv...>
+# The result is written to $CDE_SESSION_DIR/session as a NUL-delimited v2
+# stream: a "CDE-SESSION-V2" magic field, then one record per client consisting
+# of cwd, argc and each argv element.  NUL separation preserves arbitrary
+# filenames and arguments (spaces, tabs, newlines) and lets restore re-exec the
+# stored argv directly without evoking a shell.
 #
 # cde-session.sh replays it on the next start (cde-session-restore.sh).
 set -euo pipefail
@@ -43,41 +45,60 @@ is_infra() {
     esac
 }
 
-tmp="$(mktemp "${TMPDIR:-/tmp}/cde-session.XXXXXX")"
+# Stage in the private state directory so the final rename is atomic and the
+# temporary file is mode 0600 from the start.
+tmp="$(mktemp "$dir/.session.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
+printf 'CDE-SESSION-V2\0' >"$tmp"
 
+declare -A seen=()
 count=0
 # Filter matching PIDs in a single grep pass rather than forking grep per PID.
 mapfile -t env_matches < <(
-    grep -lz "CDE_SESSION_TAG=$CDE_SESSION_TAG" /proc/[0-9]*/environ 2>/dev/null || true
+    grep -lzF "CDE_SESSION_TAG=$CDE_SESSION_TAG" /proc/[0-9]*/environ 2>/dev/null || true
 )
 for envf in "${env_matches[@]}"; do
     pid="${envf#/proc/}"; pid="${pid%/environ}"
     # Verify an exact NUL-delimited entry (not a prefix match).
-    grep -zqx "CDE_SESSION_TAG=$CDE_SESSION_TAG" "$envf" 2>/dev/null || continue
-    # Command line and cwd of the client.
-    cmdline="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
-    [ -n "$cmdline" ] || continue
-    cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || echo "$HOME")"
-    # argv[0] base name, for the infrastructure filter.
-    argv0="${cmdline%% *}"
-    is_infra "$(basename "$argv0")" && continue
+    mapfile -d '' -t env_entries 2>/dev/null <"$envf" || continue
+    matched=0
+    for entry in "${env_entries[@]}"; do
+        if [ "$entry" = "CDE_SESSION_TAG=$CDE_SESSION_TAG" ]; then
+            matched=1
+            break
+        fi
+    done
+    [ "$matched" = 1 ] || continue
 
-    # Shell-quote argv so the replay re-execs exactly what ran.
-    mapfile -d '' -t argv <"/proc/$pid/cmdline" 2>/dev/null || continue
+    # Command line (NUL-separated) and cwd of the client.
+    mapfile -d '' -t argv 2>/dev/null <"/proc/$pid/cmdline" || continue
     [ "${#argv[@]}" -gt 0 ] || continue
-    quoted=""
-    for a in "${argv[@]}"; do quoted+="$(printf '%q ' "$a")"; done
-    printf '%s\t%s\n' "$cwd" "${quoted% }" >>"$tmp"
+    argv0="${argv[0]}"
+    [ -n "$argv0" ] || continue
+    # argv[0] base name, for the infrastructure filter.
+    is_infra "${argv0##*/}" && continue
+    cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || printf '%s' "$HOME")"
+
+    # De-duplicate identical command/cwd pairs without sorting or spawning a
+    # process; length-prefixing each field makes the key unambiguous.
+    key="${#cwd}:$cwd"
+    for a in "${argv[@]}"; do
+        key+="|${#a}:$a"
+    done
+    if [[ -n "${seen[$key]+x}" ]]; then
+        continue
+    fi
+    seen[$key]=1
+
+    printf '%s\0%d\0' "$cwd" "${#argv[@]}" >>"$tmp"
+    printf '%s\0' "${argv[@]}" >>"$tmp"
     count=$((count + 1))
 done
 
-# De-duplicate (two processes with the same command in the same directory are
-# the same restored client) and write atomically.
-sort -u "$tmp" >"$file.tmp"
-chmod 0600 "$file.tmp"
-mv -f "$file.tmp" "$file"
+chmod 0600 "$tmp"
+mv -f "$tmp" "$file"
 printf 'cde-session-save: %d running client(s) saved to %s\n' "$count" "$file" >&2
 if [ "${CDE_DEBUG:-0}" = 1 ]; then
-    cat "$file" >&2
+    # Show the saved argv in a readable form only for explicit debugging.
+    cat -v "$file" >&2
 fi
