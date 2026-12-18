@@ -7,6 +7,12 @@
 
 CC     ?= gcc
 CFLAGS ?= -O2 -g -Wall -Wextra
+# Defensive build flags for these small privileged-boundary helpers.  Keep
+# them separate from CFLAGS so a caller can still add --param/optimisation
+# options without accidentally dropping the hardening.
+SECURITY_CFLAGS ?= -fstack-protector-strong -fPIE -D_FORTIFY_SOURCE=3 \
+                   -Wformat=2 -Werror=format-security
+SECURITY_LDFLAGS ?= -Wl,-z,relro,-z,now -Wl,-z,noexecstack -pie
 PREFIX ?= $(HOME)/.local/cde-wayland
 BINDIR := $(PREFIX)/bin
 
@@ -37,19 +43,19 @@ $(BINDIR):
 	mkdir -p "$@"
 
 $(BINDIR)/tt-portmapper: tt-portmapper.c | $(BINDIR)
-	$(CC) $(CFLAGS) $(TIRPC_CFLAGS) -o "$@" "$<" $(TIRPC_LIBS)
+	$(CC) $(CFLAGS) $(SECURITY_CFLAGS) $(TIRPC_CFLAGS) -o "$@" "$<" $(TIRPC_LIBS) $(SECURITY_LDFLAGS)
 
 $(BINDIR)/cde-wsm: cde-wsm.c | $(BINDIR)
-	$(CC) $(CFLAGS) $(CDE_INC) $(CDE_LIB) -o "$@" "$<" -lDtSvc -ltt -lXm -lXt -lX11 $(CDE_RPATH)
+	$(CC) $(CFLAGS) $(SECURITY_CFLAGS) $(CDE_INC) $(CDE_LIB) -o "$@" "$<" -lDtSvc -ltt -lXm -lXt -lX11 $(CDE_RPATH) $(SECURITY_LDFLAGS)
 
 $(BINDIR)/cde-confirm: cde-confirm.c | $(BINDIR)
-	$(CC) $(CFLAGS) $(CDE_INC) $(CDE_LIB) -o "$@" "$<" -lXm -lXt -lX11 $(CDE_RPATH)
+	$(CC) $(CFLAGS) $(SECURITY_CFLAGS) $(CDE_INC) $(CDE_LIB) -o "$@" "$<" -lXm -lXt -lX11 $(CDE_RPATH) $(SECURITY_LDFLAGS)
 
 $(BINDIR)/cde-palette-colours: cde-palette-colours.c | $(BINDIR)
-	$(CC) $(CFLAGS) $(CDE_INC) $(CDE_LIB) -o "$@" "$<" -lXm -lXt -lX11 $(CDE_RPATH)
+	$(CC) $(CFLAGS) $(SECURITY_CFLAGS) $(CDE_INC) $(CDE_LIB) -o "$@" "$<" -lXm -lXt -lX11 $(CDE_RPATH) $(SECURITY_LDFLAGS)
 
 $(BINDIR)/xrdb: xrdb.c | $(BINDIR)
-	$(CC) $(CFLAGS) -I$(PREFIX)/include -L$(PREFIX)/lib -o "$@" "$<" -lX11 -Wl,-rpath,$(PREFIX)/lib
+	$(CC) $(CFLAGS) $(SECURITY_CFLAGS) -I$(PREFIX)/include -L$(PREFIX)/lib -o "$@" "$<" -lX11 -Wl,-rpath,$(PREFIX)/lib $(SECURITY_LDFLAGS)
 
 clean:
 	rm -f $(BINDIR)/tt-portmapper $(BINDIR)/cde-wsm $(BINDIR)/cde-confirm \
