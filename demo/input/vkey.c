@@ -1,4 +1,6 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 /* vkey — type text / press keys in the nested session via
  * zwp_virtual_keyboard_v1.  The keymap is composed with xkbcommon so the
  * keycodes are whatever the current layout says.
@@ -12,9 +14,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <sys/mman.h>
-#include <sys/time.h>
+#include <time.h>
 #include "vkbd.h"
 
 static struct wl_display *dpy = NULL;
@@ -36,8 +40,9 @@ static void reg_remove(void *d, struct wl_registry *r, uint32_t n) { (void)d; (v
 static const struct wl_registry_listener rl = { reg_global, reg_remove };
 
 static uint32_t now_ms(void) {
-    struct timeval tv; gettimeofday(&tv, NULL);
-    return (uint32_t)(tv.tv_sec * 1000 + tv.tv_usec / 1000);
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000ULL + ts.tv_nsec / 1000000ULL);
 }
 
 static int find_key(xkb_keysym_t ks, uint32_t *keycode, int *shift) {
@@ -71,7 +76,18 @@ static void tap(xkb_keysym_t ks, int delay_ms) {
 
 int main(int argc, char **argv) {
     int delay = 25, ai = 1;
-    if (argc > 2 && !strcmp(argv[1], "-d")) { delay = atoi(argv[2]); ai = 3; }
+    if (argc > 1 && !strcmp(argv[1], "-d")) {
+        if (argc <= 2) { fprintf(stderr, "usage: vkey [-d MS] TEXT...\n"); return 2; }
+        char *end;
+        errno = 0;
+        long v = strtol(argv[2], &end, 10);
+        if (errno || *end || v < 0 || v > 60000) {
+            fprintf(stderr, "vkey: invalid delay '%s'\n", argv[2]);
+            return 2;
+        }
+        delay = (int)v;
+        ai = 3;
+    }
     if (ai >= argc) { fprintf(stderr, "usage: vkey [-d MS] TEXT...\n"); return 2; }
 
     dpy = wl_display_connect(NULL);
@@ -84,6 +100,7 @@ int main(int argc, char **argv) {
     vkbd = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(kmgr, seat);
 
     struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    if (!ctx) { fprintf(stderr, "vkey: no xkb context\n"); return 1; }
     struct xkb_rule_names names = { .rules = "evdev", .model = "pc105",
                                     .layout = "us", .variant = NULL, .options = NULL };
     keymap = xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
@@ -91,9 +108,28 @@ int main(int argc, char **argv) {
     shift_mask = 1u << xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_SHIFT);
 
     char *str = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
+    if (!str) { fprintf(stderr, "vkey: cannot serialize keymap\n"); return 1; }
     size_t len = strlen(str) + 1;
+    if (len > (size_t)UINT32_MAX) {
+        fprintf(stderr, "vkey: keymap too large\n");
+        free(str);
+        return 1;
+    }
     int fd = memfd_create("keymap", MFD_CLOEXEC);
-    if (fd < 0 || write(fd, str, len) != (ssize_t)len) { fprintf(stderr, "vkey: keymap fd\n"); return 1; }
+    if (fd < 0) { fprintf(stderr, "vkey: memfd_create: %s\n", strerror(errno)); free(str); return 1; }
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, str + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            fprintf(stderr, "vkey: writing keymap: %s\n", strerror(errno));
+            close(fd);
+            free(str);
+            return 1;
+        }
+        off += (size_t)n;
+    }
+    free(str);
     zwp_virtual_keyboard_v1_keymap(vkbd, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd, (uint32_t)len);
     close(fd);
     wl_display_roundtrip(dpy);
@@ -120,5 +156,9 @@ int main(int argc, char **argv) {
     }
     wl_display_flush(dpy);
     usleep(50000);
+    zwp_virtual_keyboard_v1_destroy(vkbd);
+    xkb_keymap_unref(keymap);
+    xkb_context_unref(ctx);
+    wl_display_disconnect(dpy);
     return 0;
 }
