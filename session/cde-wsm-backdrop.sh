@@ -32,6 +32,11 @@ fi
 # install-panel-data.sh generates (some CDE XPMs use a '\' colour symbol that
 # CoW cannot parse).
 if [ ! -f "$path" ]; then
+    # dtstyle passes a plain bitmap name; do not resolve a path containing
+    # separators or a dot component relative to the backdrop directories.
+    case "$path" in
+        */*|.|..) exit 0 ;;
+    esac
     base="$path"
     found=""
     for d in "${CDE_ROOT:-/usr/dt}/backdrops" "$HOME/.dt/backdrops"; do
@@ -43,8 +48,18 @@ if [ ! -f "$path" ]; then
     [ -n "$found" ] && path="$found"
 fi
 
-idx=$(sed -n 's/^current=//p' "$state_dir/workspace" 2>/dev/null)
-idx="${idx:-0}"
+idx=""
+if [ -r "$state_dir/workspace" ]; then
+    while IFS= read -r _line; do
+        case "$_line" in
+            current=*) idx="${_line#current=}" ;;
+        esac
+    done <"$state_dir/workspace"
+fi
+case "$idx" in
+    ''|*[!0-9]*) idx=0 ;;
+esac
+[ "${#idx}" -le 6 ] || idx=0
 
 command -v moocow >/dev/null 2>&1 || exit 0
 
@@ -68,4 +83,7 @@ case "$path" in
         fi ;;
 esac
 
-printf '%s\n' "$path" > "$state_dir/backdrop.$idx"
+_tmp="$state_dir/.backdrop.$idx.$$"
+if printf '%s\n' "$path" >"$_tmp" 2>/dev/null; then
+    mv -f "$_tmp" "$state_dir/backdrop.$idx" 2>/dev/null || rm -f "$_tmp"
+fi

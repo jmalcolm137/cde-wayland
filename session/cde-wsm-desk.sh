@@ -13,6 +13,12 @@ set -u
 
 idx="${1:-0}"
 names="${2:-ws0,ws1,ws2,ws3}"
+# INDEX is also used as a filename suffix for the per-workspace backdrop
+# choice and passed to moocow; accept only a small decimal index.
+case "$idx" in
+    ''|*[!0-9]*) idx=0 ;;
+esac
+[ "${#idx}" -le 6 ] || idx=0
 if [ -n "${CDE_RUNTIME_DIR:-}" ]; then
     state_dir="$CDE_RUNTIME_DIR"
 elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
@@ -21,7 +27,10 @@ else
     state_dir="/tmp/cde-wayland-$(id -u)"
 fi
 mkdir -p -m 0700 "$state_dir" 2>/dev/null || true
-printf 'names=%s\ncurrent=%s\n' "$names" "$idx" > "$state_dir/workspace"
+_tmp="$state_dir/.workspace.$$"
+if printf 'names=%s\ncurrent=%s\n' "$names" "$idx" >"$_tmp" 2>/dev/null; then
+    mv -f "$_tmp" "$state_dir/workspace" 2>/dev/null || rm -f "$_tmp"
+fi
 
 _has_moocow=0
 command -v moocow >/dev/null 2>&1 && _has_moocow=1
