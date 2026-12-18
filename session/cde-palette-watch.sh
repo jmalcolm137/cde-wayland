@@ -32,7 +32,14 @@ else
     store="/tmp/xlib-wayland-$(id -u)/smprops"
 fi
 store_dir="$(dirname "$store")"
-ds_log="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland/dtsession.log"
+if [ -n "${CDE_RUNTIME_DIR:-}" ]; then
+    runtime_dir="$CDE_RUNTIME_DIR"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    runtime_dir="$XDG_RUNTIME_DIR/cde-wayland"
+else
+    runtime_dir="/tmp/cde-wayland-$(id -u)"
+fi
+ds_log="$runtime_dir/dtsession.log"
 
 # The property holds just the palette (*0*ColorPalette, *background,
 # *foreground), so comparing it whole is enough.  dtwm's own RESOURCE_MANAGER

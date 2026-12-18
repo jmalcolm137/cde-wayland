@@ -11,16 +11,17 @@
 #
 --- a/programs/dtwm/WmProperty.c
 +++ b/programs/dtwm/WmProperty.c
-@@ -37,6 +37,8 @@
+@@ -37,6 +37,9 @@
  #include "WmGlobal.h"
  #include "WmICCC.h"
  #include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
++#include <unistd.h>
  #include <Dt/WsmP.h>
  #include <X11/Xatom.h>
  #include <Xm/AtomMgr.h>
-@@ -1232,6 +1234,57 @@
+@@ -1232,6 +1235,66 @@
  
      XtFree ((char *) pWsList);
  
@@ -39,9 +40,18 @@
 +	FILE *f;
 +
 +	if (!state || !*state) {
-+	    const char *rt = getenv("XDG_RUNTIME_DIR");
-+	    snprintf(path, sizeof path, "%s/cde-wayland/workspace",
-+		     (rt && *rt) ? rt : "/tmp");
++	    const char *rt = getenv("CDE_RUNTIME_DIR");
++	    if (rt && *rt) {
++		snprintf(path, sizeof path, "%s/workspace", rt);
++	    } else {
++		rt = getenv("XDG_RUNTIME_DIR");
++		if (rt && *rt)
++		    snprintf(path, sizeof path, "%s/cde-wayland/workspace", rt);
++		else
++		    snprintf(path, sizeof path,
++			     "/tmp/cde-wayland-%u/workspace",
++			     (unsigned)getuid());
++	    }
 +	    state = path;
 +	}
 +

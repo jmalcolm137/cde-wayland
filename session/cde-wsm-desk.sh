@@ -13,8 +13,14 @@ set -u
 
 idx="${1:-0}"
 names="${2:-ws0,ws1,ws2,ws3}"
-state_dir="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland"
-mkdir -p "$state_dir" 2>/dev/null || true
+if [ -n "${CDE_RUNTIME_DIR:-}" ]; then
+    state_dir="$CDE_RUNTIME_DIR"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    state_dir="$XDG_RUNTIME_DIR/cde-wayland"
+else
+    state_dir="/tmp/cde-wayland-$(id -u)"
+fi
+mkdir -p -m 0700 "$state_dir" 2>/dev/null || true
 printf 'names=%s\ncurrent=%s\n' "$names" "$idx" > "$state_dir/workspace"
 
 _has_moocow=0

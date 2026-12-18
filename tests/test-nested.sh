@@ -14,7 +14,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/build/lib.sh"
 
 LOG="${CDE_TEST_LOG:-/tmp/cde-wayland-test.log}"
 SMOKE_LOG="${CDE_WSM_SMOKE_LOG:-/tmp/cde-wsm-smoke.log}"
-NESTED_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland/nested.pid"
+if [ -n "${CDE_RUNTIME_DIR:-}" ]; then
+    NESTED_RUNTIME_DIR="$CDE_RUNTIME_DIR"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    NESTED_RUNTIME_DIR="$XDG_RUNTIME_DIR/cde-wayland"
+else
+    NESTED_RUNTIME_DIR="/tmp/cde-wayland-$(id -u)"
+fi
+NESTED_PID_FILE="$NESTED_RUNTIME_DIR/nested.pid"
 
 valid_pid() {
     case "$1" in

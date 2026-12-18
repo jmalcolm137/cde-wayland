@@ -22,6 +22,16 @@ if [ -f "$CDE_PREFIX/share/cde-wayland/cde-env.sh" ]; then
     . "$CDE_PREFIX/share/cde-wayland/cde-env.sh"
 fi
 
+if [ -z "${CDE_RUNTIME_DIR:-}" ]; then
+    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        CDE_RUNTIME_DIR="$XDG_RUNTIME_DIR/cde-wayland"
+    else
+        CDE_RUNTIME_DIR="/tmp/cde-wayland-$(id -u)"
+    fi
+fi
+export CDE_RUNTIME_DIR
+mkdir -p -m 0700 "$CDE_RUNTIME_DIR" 2>/dev/null || true
+
 log() { printf 'cde-session: %s\n' "$*" >&2; }
 
 if [ -z "${TT_SESSION:-}" ]; then
@@ -34,7 +44,7 @@ fi
 # dtcm shows "rpc.cmsd is not responding".
 if command -v rpc.cmsd >/dev/null 2>&1; then
     log "starting the Calendar Manager service (rpc.cmsd)"
-    _cmsd_log="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland/rpc-cmsd.log"
+    _cmsd_log="$CDE_RUNTIME_DIR/rpc-cmsd.log"
     mkdir -p "$(dirname "$_cmsd_log")" 2>/dev/null || true
     CDE_CMSD_DIR="${CDE_CMSD_DIR:-$HOME/.calendar}" \
         rpc.cmsd >"$_cmsd_log" 2>&1 &
@@ -47,8 +57,7 @@ fi
 # re-runs it too.
 if command -v dtappgather >/dev/null 2>&1; then
     log "gathering the Application Manager groups (dtappgather)"
-    mkdir -p "${XDG_RUNTIME_DIR:-/tmp}/cde-wayland" 2>/dev/null || true
-    dtappgather -r >"${XDG_RUNTIME_DIR:-/tmp}/cde-wayland/dtappgather.log" 2>&1 \
+    dtappgather -r >"$CDE_RUNTIME_DIR/dtappgather.log" 2>&1 \
         || log "warning: dtappgather failed (see the log)"
 else
     log "warning: dtappgather not found; the Application Manager will be empty"
@@ -89,7 +98,7 @@ fi
 # before the Front Panel so the panel can see the manager.
 if command -v dtsession >/dev/null 2>&1; then
     log "starting the CDE session manager (dtsession)"
-    _ds_log="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland/dtsession.log"
+    _ds_log="$CDE_RUNTIME_DIR/dtsession.log"
     mkdir -p "$(dirname "$_ds_log")" 2>/dev/null || true
     dtsession -xrm 'Dtsession*wmStartupCommand: /bin/true' >"$_ds_log" 2>&1 &
 else

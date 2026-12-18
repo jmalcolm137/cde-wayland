@@ -62,7 +62,13 @@ valid_pid() {
 # Stop this session's processes without killing an unrelated outer compositor.
 # When run-session.sh recorded the session leader (ttsession), signal its
 # descendants; fall back to name-based pkill only if no PID file is present.
-_rt_dir="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland"
+if [ -n "${CDE_RUNTIME_DIR:-}" ]; then
+    _rt_dir="$CDE_RUNTIME_DIR"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    _rt_dir="$XDG_RUNTIME_DIR/cde-wayland"
+else
+    _rt_dir="/tmp/cde-wayland-$(id -u)"
+fi
 _spid="$(cat "$_rt_dir/session.pid" 2>/dev/null || true)"
 if valid_pid "$_spid" && kill -0 "$_spid" 2>/dev/null; then
     _sid="$(ps -o sid= -p "$_spid" 2>/dev/null | tr -d '[:space:]')"

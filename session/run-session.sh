@@ -24,6 +24,18 @@ done
 export CDE_PREFIX CDE_ROOT
 export PATH="$CDE_PREFIX/bin:$CDE_ROOT/bin:$PATH"
 
+# Keep session state in a private per-user directory.  Compute the fallback
+# before the user-namespace re-exec below so an unmapped uid inside the
+# namespace cannot change the path.
+if [ -z "${CDE_RUNTIME_DIR:-}" ]; then
+    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        CDE_RUNTIME_DIR="$XDG_RUNTIME_DIR/cde-wayland"
+    else
+        CDE_RUNTIME_DIR="/tmp/cde-wayland-$(id -u)"
+    fi
+fi
+export CDE_RUNTIME_DIR
+
 require_cmd river
 command -v cow >/dev/null 2>&1 || die "cow not found; run build/build-cow.sh"
 [ -x "$CDE_PREFIX/bin/dtwm" ] || warn \
@@ -65,9 +77,20 @@ if [ "${CDE_SESSION_NS:-0}" != 1 ] && ! portmapper_ok; then
     warn "Start rpcbind (sudo systemctl start rpcbind) or build build/build-tools.sh."
 fi
 
+# Create/validate the session state directory now (also when no portmapper is
+# started in this process).
+if [ -L "$CDE_RUNTIME_DIR" ]; then
+    die "runtime state directory is a symlink: $CDE_RUNTIME_DIR"
+fi
+mkdir -p -m 0700 "$CDE_RUNTIME_DIR" 2>/dev/null ||     die "cannot create runtime state directory: $CDE_RUNTIME_DIR"
+if [ "$(stat -c '%u' -- "$CDE_RUNTIME_DIR" 2>/dev/null)" != "$(id -u)" ]; then
+    die "runtime state directory is not owned by uid $(id -u): $CDE_RUNTIME_DIR"
+fi
+chmod 0700 "$CDE_RUNTIME_DIR" 2>/dev/null || \
+    die "cannot secure runtime state directory: $CDE_RUNTIME_DIR"
+
 if [ "${CDE_SESSION_NS:-0}" = 1 ]; then
-    _pm_dir="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland"
-    mkdir -p "$_pm_dir" 2>/dev/null || true
+    _pm_dir="$CDE_RUNTIME_DIR"
     "$CDE_PREFIX/bin/tt-portmapper" >"$_pm_dir/tt-portmapper.log" 2>&1 &
     PM_PID=$!
     printf '%s\n' "$PM_PID" >"$_pm_dir/tt-portmapper.pid" 2>/dev/null || true
@@ -188,8 +211,8 @@ fi
 # A fresh session starts with auto-repeat on and a clean atom table; the shim
 # shares both through XDG_RUNTIME_DIR, so stale state from a previous session
 # would otherwise leak in.
-_rt="${XDG_RUNTIME_DIR:-/tmp}"
-rm -f "$_rt/xlib-wayland-keyboard" "$_rt/xlib-wayland-atoms"
-mkdir -p "$_rt/cde-wayland" 2>/dev/null || true
-printf '%s\n' "$$" >"$_rt/cde-wayland/session.pid" 2>/dev/null || true
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    rm -f "$XDG_RUNTIME_DIR/xlib-wayland-keyboard" "$XDG_RUNTIME_DIR/xlib-wayland-atoms"
+fi
+printf '%s\n' "$$" >"$CDE_RUNTIME_DIR/session.pid" 2>/dev/null || true
 exec ttsession "${TT_ARGS[@]}"

@@ -102,6 +102,18 @@ fi
 CDE_SHIM_SMPROPS="${CDE_SHIM_SMPROPS:-$CDE_SHIM_RUNTIME_DIR/smprops}"
 export CDE_SHIM_RUNTIME_DIR CDE_SHIM_SMPROPS
 
+# Per-session state (workspace/backdrop state, pid and log files).  When the
+# host has no XDG_RUNTIME_DIR, use a uid-qualified directory instead of a
+# shared /tmp/cde-wayland that another local user could pre-create or symlink.
+if [ -z "${CDE_RUNTIME_DIR:-}" ]; then
+    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        CDE_RUNTIME_DIR="$XDG_RUNTIME_DIR/cde-wayland"
+    else
+        CDE_RUNTIME_DIR="/tmp/cde-wayland-$(id -u)"
+    fi
+fi
+export CDE_RUNTIME_DIR
+
 # Keyboard layout.  Applications take their X keymap from the compositor; when
 # it has no physical keyboard (the nested test session) the shim builds one from
 # XKB_DEFAULT_*, and River uses the same names for its seat.  The "intl" variant

@@ -14,8 +14,14 @@ set -u
 path="${1:-}"
 [ -n "$path" ] || exit 0
 
-state_dir="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland"
-mkdir -p "$state_dir" 2>/dev/null || true
+if [ -n "${CDE_RUNTIME_DIR:-}" ]; then
+    state_dir="$CDE_RUNTIME_DIR"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    state_dir="$XDG_RUNTIME_DIR/cde-wayland"
+else
+    state_dir="/tmp/cde-wayland-$(id -u)"
+fi
+mkdir -p -m 0700 "$state_dir" 2>/dev/null || true
 # Diagnostic: record what dtstyle asked for when CDE_DEBUG=1.
 if [ "${CDE_DEBUG:-0}" = 1 ]; then
     printf '%s\n' "$path" >> "$state_dir/backdrop.calls" 2>/dev/null || true
