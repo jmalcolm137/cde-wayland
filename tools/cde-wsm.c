@@ -26,6 +26,22 @@
 #include <time.h>
 #include <unistd.h>
 
+/* Parse a workspace index and require the whole argument to be in [0, n). */
+static int parse_workspace_index(const char *arg, int n, int *out)
+{
+    char *end;
+    long v;
+
+    if (!arg || !*arg)
+        return -1;
+    errno = 0;
+    v = strtol(arg, &end, 10);
+    if (errno != 0 || *end != '\0' || v < 0 || v >= n)
+        return -1;
+    *out = (int)v;
+    return 0;
+}
+
 static long long now_ms(void)
 {
     struct timespec ts;
@@ -117,6 +133,8 @@ int main(int argc, char **argv)
     Atom *list = NULL;
     int n = 0;
     if (DtWsmGetWorkspaceList(d, root, &list, &n) != 0 || n <= 0) {
+        if (list)
+            XFree(list);
         fprintf(stderr, "cde-wsm: no workspaces (is the Workspace Manager running?)\n");
         return 1;
     }
@@ -137,38 +155,52 @@ int main(int argc, char **argv)
             printf("%d %s%s\n", i, nm ? nm : "?", list[i] == cur ? " *" : "");
             if (nm) XFree(nm);
         }
+        XFree(list);
         return 0;
-    } else if (strcmp(cmd, "add") == 0 && argc > 2) {
+    } else if (strcmp(cmd, "add") == 0) {
+        if (argc <= 2) {
+            fprintf(stderr, "cde-wsm: add requires a workspace title\n");
+            XFree(list);
+            return 2;
+        }
         /* The Add/Delete/Title wrappers return Success (0) on success. */
         rc = DtWsmAddWorkspace(top, argv[2]);
         failed = (rc != 0);
         switching = 0;
-    } else if (strcmp(cmd, "delete") == 0 && argc > 2) {
-        idx = atoi(argv[2]);
-        if (idx < 0 || idx >= n) {
-            fprintf(stderr, "cde-wsm: no workspace %d\n", idx);
+    } else if (strcmp(cmd, "delete") == 0) {
+        if (argc <= 2 || parse_workspace_index(argv[2], n, &idx) < 0) {
+            fprintf(stderr, "cde-wsm: invalid workspace '%s'\n",
+                    argc > 2 ? argv[2] : "");
+            XFree(list);
             return 2;
         }
         rc = DtWsmDeleteWorkspace(top, list[idx]);
         failed = (rc != 0);
         switching = 0;
-    } else if (strcmp(cmd, "rename") == 0 && argc > 3) {
-        idx = atoi(argv[2]);
-        if (idx < 0 || idx >= n) {
-            fprintf(stderr, "cde-wsm: no workspace %d\n", idx);
+    } else if (strcmp(cmd, "rename") == 0) {
+        if (argc <= 3 || parse_workspace_index(argv[2], n, &idx) < 0) {
+            fprintf(stderr, "cde-wsm: invalid workspace '%s'\n",
+                    argc > 2 ? argv[2] : "");
+            XFree(list);
             return 2;
         }
         rc = DtWsmSetWorkspaceTitle(top, list[idx], argv[3]);
         failed = (rc != 0);
         switching = 0;
-    } else if (strcmp(cmd, "switch") == 0 && argc > 2) {
-        idx = atoi(argv[2]);
+    } else if (strcmp(cmd, "switch") == 0) {
+        if (argc <= 2 || parse_workspace_index(argv[2], n, &idx) < 0) {
+            fprintf(stderr, "cde-wsm: invalid workspace '%s'\n",
+                    argc > 2 ? argv[2] : "");
+            XFree(list);
+            return 2;
+        }
     } else if (strcmp(cmd, "next") == 0) {
         idx = (idx + 1) % n;
     } else if (strcmp(cmd, "prev") == 0) {
         idx = (idx - 1 + n) % n;
     } else {
         fprintf(stderr, "cde-wsm: unknown command '%s'\n", cmd);
+        XFree(list);
         return 2;
     }
 
@@ -183,5 +215,6 @@ int main(int argc, char **argv)
     if (failed)
         fprintf(stderr, "cde-wsm: %s failed (%d)\n", cmd, rc);
     settle(app, d);
+    XFree(list);
     return failed;
 }
