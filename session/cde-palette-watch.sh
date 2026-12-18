@@ -55,7 +55,8 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}/cde-wayland"
 save_palette() {
     _line="${1:-$(grep -a '^RESOURCE_MANAGER' "$store" 2>/dev/null | head -1)}"
     [ -n "$_line" ] || return 0
-    mkdir -p -m 0700 "$state" 2>/dev/null || true
+    mkdir -p "$state" 2>/dev/null || true
+    chmod 0700 "$state" 2>/dev/null || true
     if printf '%s\n' "$_line" >"$state/resource-manager.tmp" 2>/dev/null; then
         chmod 0600 "$state/resource-manager.tmp" 2>/dev/null || true
         mv -f "$state/resource-manager.tmp" "$state/resource-manager" 2>/dev/null

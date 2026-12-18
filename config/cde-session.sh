@@ -30,7 +30,8 @@ if [ -z "${CDE_RUNTIME_DIR:-}" ]; then
     fi
 fi
 export CDE_RUNTIME_DIR
-mkdir -p -m 0700 "$CDE_RUNTIME_DIR" 2>/dev/null || true
+mkdir -p "$CDE_RUNTIME_DIR" 2>/dev/null || true
+chmod 0700 "$CDE_RUNTIME_DIR" 2>/dev/null || true
 
 log() { printf 'cde-session: %s\n' "$*" >&2; }
 
@@ -82,7 +83,7 @@ if [ "${CDE_KEEP_PALETTE:-1}" = 1 ] && [ -f "$_cde_state/resource-manager" ]; th
     if ! grep -q '^RESOURCE_MANAGER' "$_shp" 2>/dev/null; then
         # xlib-wayland's mw_runtime_dir() rejects any shared directory with
         # group/other permission bits, so create and enforce mode 0700.
-        mkdir -p -m 0700 "$_shd" 2>/dev/null || true
+        mkdir -p "$_shd" 2>/dev/null || true
         chmod 0700 "$_shd" 2>/dev/null || true
         cat "$_cde_state/resource-manager" >>"$_shp" 2>/dev/null || true
         chmod 0600 "$_shp" 2>/dev/null || true

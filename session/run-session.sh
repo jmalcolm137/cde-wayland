@@ -82,7 +82,8 @@ fi
 if [ -L "$CDE_RUNTIME_DIR" ]; then
     die "runtime state directory is a symlink: $CDE_RUNTIME_DIR"
 fi
-mkdir -p -m 0700 "$CDE_RUNTIME_DIR" 2>/dev/null ||     die "cannot create runtime state directory: $CDE_RUNTIME_DIR"
+mkdir -p "$CDE_RUNTIME_DIR" 2>/dev/null || \
+    die "cannot create runtime state directory: $CDE_RUNTIME_DIR"
 if [ "$(stat -c '%u' -- "$CDE_RUNTIME_DIR" 2>/dev/null)" != "$(id -u)" ]; then
     die "runtime state directory is not owned by uid $(id -u): $CDE_RUNTIME_DIR"
 fi

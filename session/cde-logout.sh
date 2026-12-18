@@ -45,7 +45,8 @@ else
 fi
 _pal="$(grep -a '^RESOURCE_MANAGER' "$_shp" 2>/dev/null | head -1)"
 if [ -n "$_pal" ]; then
-    mkdir -p -m 0700 "$_state" 2>/dev/null || true
+    mkdir -p "$_state" 2>/dev/null || true
+    chmod 0700 "$_state" 2>/dev/null || true
     printf '%s\n' "$_pal" >"$_state/resource-manager" 2>/dev/null || true
 fi
 

@@ -146,5 +146,5 @@ export CDE_SESSION_TAG="${CDE_SESSION_TAG:-cde-wayland-session}"
 export CDE_SESSION_DIR="${CDE_SESSION_DIR:-$CDE_SESSION_ROOT/$CDE_SESSION_TYPE}"
 # Session state can contain command lines and working directories; keep it
 # private to this user.
-mkdir -p -m 0700 "$CDE_SESSION_ROOT" 2>/dev/null || true
+mkdir -p "$CDE_SESSION_ROOT" 2>/dev/null || true
 chmod 0700 "$CDE_SESSION_ROOT" 2>/dev/null || true

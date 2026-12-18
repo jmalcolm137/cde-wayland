@@ -21,7 +21,8 @@ elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
 else
     state_dir="/tmp/cde-wayland-$(id -u)"
 fi
-mkdir -p -m 0700 "$state_dir" 2>/dev/null || true
+mkdir -p "$state_dir" 2>/dev/null || true
+chmod 0700 "$state_dir" 2>/dev/null || true
 # Diagnostic: record what dtstyle asked for when CDE_DEBUG=1.
 if [ "${CDE_DEBUG:-0}" = 1 ]; then
     printf '%s\n' "$path" >> "$state_dir/backdrop.calls" 2>/dev/null || true

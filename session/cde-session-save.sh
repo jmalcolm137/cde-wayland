@@ -25,7 +25,7 @@ log() { printf "cde-session: %s\n" "$*" >&2; }
 : "${CDE_SESSION_TAG:=cde-wayland-session}"
 dir="$CDE_SESSION_DIR"
 file="$dir/session"
-mkdir -p -m 0700 "$dir"
+mkdir -p "$dir"
 chmod 0700 "$dir"
 
 # Infrastructure that carries the marker but is not a session client.

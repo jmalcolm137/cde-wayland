@@ -26,7 +26,8 @@ elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
 else
     state_dir="/tmp/cde-wayland-$(id -u)"
 fi
-mkdir -p -m 0700 "$state_dir" 2>/dev/null || true
+mkdir -p "$state_dir" 2>/dev/null || true
+chmod 0700 "$state_dir" 2>/dev/null || true
 _tmp="$state_dir/.workspace.$$"
 if printf 'names=%s\ncurrent=%s\n' "$names" "$idx" >"$_tmp" 2>/dev/null; then
     mv -f "$_tmp" "$state_dir/workspace" 2>/dev/null || rm -f "$_tmp"
