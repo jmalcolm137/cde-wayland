@@ -52,27 +52,32 @@ ifg="0x${inactive_fg#\#}"
 pbg="0x${primary_bg#\#}"
 pfg="0x${primary_fg#\#}"
 
-# Frames and minimized icons.
-moocow decor -d default titlebar.active_colour   "$abg" >/dev/null 2>&1
-moocow decor -d default titlebar.fg_active       "$afg" >/dev/null 2>&1
-moocow decor -d default titlebar.inactive_colour "$ibg" >/dev/null 2>&1
-moocow decor -d default titlebar.fg_inactive     "$ifg" >/dev/null 2>&1
-moocow decor -d default border.colour            "$abg" >/dev/null 2>&1
-moocow decor -d default icon.background          "$abg" >/dev/null 2>&1
-moocow decor -d default icon.foreground          "$afg" >/dev/null 2>&1
-moocow decor -d default icon.active.background   "$abg" >/dev/null 2>&1
-moocow decor -d default icon.active.foreground   "$afg" >/dev/null 2>&1
-moocow decor -a default >/dev/null 2>&1
+# Send the palette updates over one persistent moocow IPC connection instead of
+# starting 15 separate processes and handshakes.
+{
+    # Frames and minimized icons.
+    printf 'decor -d default titlebar.active_colour %s\n' "$abg"
+    printf 'decor -d default titlebar.fg_active %s\n' "$afg"
+    printf 'decor -d default titlebar.inactive_colour %s\n' "$ibg"
+    printf 'decor -d default titlebar.fg_inactive %s\n' "$ifg"
+    printf 'decor -d default border.colour %s\n' "$abg"
+    printf 'decor -d default icon.background %s\n' "$abg"
+    printf 'decor -d default icon.foreground %s\n' "$afg"
+    printf 'decor -d default icon.active.background %s\n' "$abg"
+    printf 'decor -d default icon.active.foreground %s\n' "$afg"
+    printf 'decor -a default\n'
 
-# Menus: the client colours, with the active set for titles and the inactive set
-# for the separators and disabled entries.
-moocow menu-style bg             "$pbg" >/dev/null 2>&1
-moocow menu-style fg             "$pfg" >/dev/null 2>&1
-moocow menu-style title.bg       "$abg" >/dev/null 2>&1
-moocow menu-style title.fg       "$afg" >/dev/null 2>&1
-moocow menu-style border.colour  "$abg" >/dev/null 2>&1
-moocow menu-style separator      "$ibg" >/dev/null 2>&1
-moocow menu-style disabled       "$ibg" >/dev/null 2>&1
-# Explicitly leave the side strip off: it is drawn only when it has a colour,
-# and it is 24px wide (side.width), so giving it one makes every menu wider.
-moocow menu-style side.colour    none   >/dev/null 2>&1
+    # Menus: the client colours, with the active set for titles and the
+    # inactive set for the separators and disabled entries.
+    printf 'menu-style bg %s\n' "$pbg"
+    printf 'menu-style fg %s\n' "$pfg"
+    printf 'menu-style title.bg %s\n' "$abg"
+    printf 'menu-style title.fg %s\n' "$afg"
+    printf 'menu-style border.colour %s\n' "$abg"
+    printf 'menu-style separator %s\n' "$ibg"
+    printf 'menu-style disabled %s\n' "$ibg"
+    # Explicitly leave the side strip off: it is drawn only when it has a
+    # colour, and it is 24px wide (side.width), so giving it one makes every
+    # menu wider.
+    printf 'menu-style side.colour none\n'
+} | moocow -p >/dev/null 2>&1
