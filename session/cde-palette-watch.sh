@@ -20,6 +20,7 @@
 # Applications are left alone and pick the palette up the next time they start,
 # which is what CDE does at the next session.
 set -u
+umask 077
 : "${CDE_ROOT:=/usr/dt}"
 export PATH="$CDE_ROOT/bin:$PATH"
 
@@ -47,8 +48,9 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}/cde-wayland"
 save_palette() {
     _line="${1:-$(grep -a '^RESOURCE_MANAGER' "$store" 2>/dev/null | head -1)}"
     [ -n "$_line" ] || return 0
-    mkdir -p "$state" 2>/dev/null || true
+    mkdir -p -m 0700 "$state" 2>/dev/null || true
     if printf '%s\n' "$_line" >"$state/resource-manager.tmp" 2>/dev/null; then
+        chmod 0600 "$state/resource-manager.tmp" 2>/dev/null || true
         mv -f "$state/resource-manager.tmp" "$state/resource-manager" 2>/dev/null
     fi
 }

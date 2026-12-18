@@ -8,6 +8,7 @@
 # most-dependent first -- the session manager, Front Panel, calendar service,
 # then the window manager, compositor and ToolTalk session.
 set -u
+umask 077
 
 # Ask for confirmation first, unless the user turned the dialog off.  The Style
 # Manager's Startup module records that in $CDE_STARTUP_PREF (see
@@ -44,7 +45,7 @@ else
 fi
 _pal="$(grep -a '^RESOURCE_MANAGER' "$_shp" 2>/dev/null | head -1)"
 if [ -n "$_pal" ]; then
-    mkdir -p "$_state" 2>/dev/null || true
+    mkdir -p -m 0700 "$_state" 2>/dev/null || true
     printf '%s\n' "$_pal" >"$_state/resource-manager" 2>/dev/null || true
 fi
 

@@ -15,6 +15,7 @@
 #
 # cde-session.sh replays it on the next start (cde-session-restore.sh).
 set -euo pipefail
+umask 077
 
 log() { printf "cde-session: %s\n" "$*" >&2; }
 
@@ -22,7 +23,8 @@ log() { printf "cde-session: %s\n" "$*" >&2; }
 : "${CDE_SESSION_TAG:=cde-wayland-session}"
 dir="$CDE_SESSION_DIR"
 file="$dir/session"
-mkdir -p "$dir"
+mkdir -p -m 0700 "$dir"
+chmod 0700 "$dir"
 
 # Infrastructure that carries the marker but is not a session client.
 is_infra() {
@@ -73,6 +75,9 @@ done
 # De-duplicate (two processes with the same command in the same directory are
 # the same restored client) and write atomically.
 sort -u "$tmp" >"$file.tmp"
+chmod 0600 "$file.tmp"
 mv -f "$file.tmp" "$file"
 printf 'cde-session-save: %d running client(s) saved to %s\n' "$count" "$file" >&2
-cat "$file" >&2
+if [ "${CDE_DEBUG:-0}" = 1 ]; then
+    cat "$file" >&2
+fi

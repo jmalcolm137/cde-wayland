@@ -132,4 +132,7 @@ export CDE_SESSION_TAG="${CDE_SESSION_TAG:-cde-wayland-session}"
 # Kept out of ~/.dt/sessions: that directory belongs to dtsession, which
 # recreates it from its own (XSMP) session data on every start.
 export CDE_SESSION_DIR="${CDE_SESSION_DIR:-$CDE_SESSION_ROOT/$CDE_SESSION_TYPE}"
-mkdir -p "$CDE_SESSION_ROOT" 2>/dev/null || true
+# Session state can contain command lines and working directories; keep it
+# private to this user.
+mkdir -p -m 0700 "$CDE_SESSION_ROOT" 2>/dev/null || true
+chmod 0700 "$CDE_SESSION_ROOT" 2>/dev/null || true
