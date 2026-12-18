@@ -105,17 +105,25 @@ from_palette_file(Screen *scr)
     name[i] = 0;
     if (!name[0])
         return 0;
+    /* The palette name comes from the resource database: accept only a plain
+     * file name, never a path traversal or absolute path. */
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
+        strchr(name, '/') != NULL || strchr(name, '\\') != NULL)
+        return 0;
 
     dirs[0] = dirs[1] = NULL;
     {
         static char instdir[PATH_MAX], homedir[PATH_MAX];
         const char *root = getenv("CDE_ROOT");
         const char *home = getenv("HOME");
-
-        snprintf(instdir, sizeof instdir, "%s/palettes", root ? root : "/usr/dt");
-        snprintf(homedir, sizeof homedir, "%s/.dt/palettes", home ? home : ".");
-        dirs[0] = instdir;
-        dirs[1] = homedir;
+        int n1 = snprintf(instdir, sizeof instdir, "%s/palettes",
+                          root ? root : "/usr/dt");
+        int n2 = snprintf(homedir, sizeof homedir, "%s/.dt/palettes",
+                          home ? home : ".");
+        if (n1 >= 0 && (size_t)n1 < sizeof instdir)
+            dirs[0] = instdir;
+        if (n2 >= 0 && (size_t)n2 < sizeof homedir)
+            dirs[1] = homedir;
         dirs[2] = NULL;
     }
     for (i = 0; dirs[i] && !f; i++) {
