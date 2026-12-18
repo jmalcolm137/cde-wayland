@@ -31,7 +31,7 @@ and run the Wayland-side save into the home store when the home session is set.
  
  #include <Xm/Xm.h>
  #include <Xm/XmP.h>
-@@ -131,6 +135,115 @@
+@@ -131,6 +135,113 @@
  
  
  /*+++++++++++++++++++++++++++++++++++++++*/
@@ -114,7 +114,6 @@ and run the Wayland-side save into the home store when the home session is set.
 +    const char *pref = cdeStartupPref();
 +    const char *helper;
 +    char dir[4096];
-+    char cmd[8192];
 +    char *cut;
 +
 +    /*
@@ -136,8 +135,7 @@ and run the Wayland-side save into the home store when the home session is set.
 +        setsid();
 +        setenv("CDE_SESSION_TYPE", "home", 1);
 +        setenv("CDE_SESSION_DIR", dir, 1);
-+        snprintf(cmd, sizeof cmd, "%s", helper);
-+        execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
++        execlp(helper, helper, (char *)NULL);
 +        _exit(127);
 +    }
 +}
@@ -147,7 +145,7 @@ and run the Wayland-side save into the home store when the home session is set.
  /* popup_startupBB                       */
  /*+++++++++++++++++++++++++++++++++++++++*/
  void 
-@@ -183,8 +296,14 @@
+@@ -183,8 +294,14 @@
  static void
  GetStartupValues( void )
  {
@@ -164,7 +162,7 @@ and run the Wayland-side save into the home store when the home session is set.
  }
  
  
-@@ -532,6 +651,9 @@
+@@ -532,6 +649,9 @@
          XtPointer call_data )
  {
      SmSaveHomeSession(startup.origStartState, startup.origConfirmMode);    
@@ -174,7 +172,7 @@ and run the Wayland-side save into the home store when the home session is set.
  }
  
  
-@@ -601,6 +723,8 @@
+@@ -601,6 +721,8 @@
  	    startup.origConfirmMode = DtSM_QUIET_MODE;
  
            SmNewStartupSettings();

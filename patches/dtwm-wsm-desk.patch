@@ -11,7 +11,7 @@
 #
 --- a/programs/dtwm/WmWrkspace.c
 +++ b/programs/dtwm/WmWrkspace.c
-@@ -128,6 +128,26 @@
+@@ -128,6 +128,27 @@
      if (pNewWS == pSD->pActiveWS)
  	return;				/* already there */
  
@@ -23,13 +23,14 @@
 +	for (wi = 0; wi < pSD->numWorkspaces; wi++)
 +	    if (&pSD->pWS[wi] == pNewWS) { wsi = wi; break; }
 +	if (wsi >= 0) {
-+	    char cmd[512];
 +	    const char *helper = getenv("CDE_WSM_DESK_HELPER");
-+	    snprintf(cmd, sizeof cmd, "%s %d",
-+		     (helper && *helper) ? helper : "cde-wsm-desk", wsi);
++	    char arg[32];
++	    if (!helper || !*helper)
++		helper = "cde-wsm-desk";
++	    snprintf(arg, sizeof arg, "%d", wsi);
 +	    if (fork() == 0) {
 +		setsid();
-+		execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
++		execlp(helper, helper, arg, (char *)NULL);
 +		_exit(127);
 +	    }
 +	}
