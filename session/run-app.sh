@@ -32,6 +32,24 @@ fi
 HC="${HEADLESS_COMPOSITOR:-$XLIB_WAYLAND/build/headless-compositor}"
 [ -x "$HC" ] || die "headless compositor not built; run build/build-shim.sh ($HC)"
 
+runtime=""
+hc_pid=""
+app_pid=""
+cleanup() {
+    if [ -n "$app_pid" ]; then
+        kill "$app_pid" 2>/dev/null || true
+        kill -KILL "$app_pid" 2>/dev/null || true
+    fi
+    if [ -n "$hc_pid" ]; then
+        kill "$hc_pid" 2>/dev/null || true
+        kill -KILL "$hc_pid" 2>/dev/null || true
+    fi
+    if [ -n "$runtime" ]; then
+        rm -rf "$runtime"
+    fi
+}
+trap cleanup EXIT
+
 runtime="$(mktemp -d "${TMPDIR:-/tmp}/cde-hc.XXXXXX")"
 sock="cde-$$"
 out="${CDE_FRAME_OUT:-$PWD/$(basename "$app").png}"
@@ -69,10 +87,17 @@ log "running $app_path $*"
 app_pid=$!
 
 # The compositor exits after --timeout having written the frame; the app is a
-# long-lived GUI process, so stop it once the compositor is done.
+# long-lived GUI process, so stop it once the compositor is done.  Give it a
+# short grace period, then force it so a stuck app cannot hang the helper.
 wait "$hc_pid" 2>/dev/null || true
-kill "$app_pid" 2>/dev/null || true
-wait "$app_pid" 2>/dev/null || true
+hc_pid=""
+if [ -n "$app_pid" ]; then
+    kill "$app_pid" 2>/dev/null || true
+    sleep 0.5
+    kill -KILL "$app_pid" 2>/dev/null || true
+    wait "$app_pid" 2>/dev/null || true
+    app_pid=""
+fi
 
 [ -f "$out" ] || die "no frame captured (see $runtime/hc.err)"
 ok "frame written to $out"
