@@ -81,12 +81,22 @@ ensure_rpcgen() {
         if [ -n "$url" ]; then
             log "unpacking rpcsvc-proto (rpcgen) into $CDE_PREFIX/tools"
             tmp="$(mktemp -d)"
-            curl -fsSL "$url" -o "$tmp/pkg.zst"
-            tar --zstd -xf "$tmp/pkg.zst" -C "$tmp"
-            mkdir -p "$CDE_PREFIX/tools"
-            cp -a "$tmp/usr/bin/." "$CDE_PREFIX/tools/" 2>/dev/null || true
-            rm -rf "$tmp"
-            [ -x "$CDE_PREFIX/tools/rpcgen" ] && ok "rpcgen unpacked" && return 0
+            # Never execute a binary from the package unless its detached
+            # pacman signature verifies against the local keyring.
+            if command -v pacman-key >/dev/null 2>&1 &&
+               curl -fsSL "$url" -o "$tmp/pkg.zst" &&
+               curl -fsSL "$url.sig" -o "$tmp/pkg.zst.sig" &&
+               pacman-key --verify "$tmp/pkg.zst.sig" "$tmp/pkg.zst" \
+                   >/dev/null 2>&1 &&
+               tar --zstd -xf "$tmp/pkg.zst" -C "$tmp"; then
+                mkdir -p "$CDE_PREFIX/tools"
+                cp -a "$tmp/usr/bin/." "$CDE_PREFIX/tools/" 2>/dev/null || true
+                rm -rf "$tmp"
+                [ -x "$CDE_PREFIX/tools/rpcgen" ] && ok "rpcgen unpacked" && return 0
+            else
+                rm -rf "$tmp"
+                warn "could not verify rpcsvc-proto package signature; not unpacking it"
+            fi
         fi
     fi
     warn "rpcgen not found and could not be unpacked automatically."
