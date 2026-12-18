@@ -54,6 +54,10 @@ export LD_LIBRARY_PATH="$CDE_BUILD/exports/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PA
 LCX="$CDE_BUILD/lib/DtHelp"
 
 mkdir -p "$OUT"
+# Keep per-volume logs inside the user-owned build tree, never a predictable
+# /tmp name another user could pre-create as a symlink.
+LOGDIR="$CDE_BUILD/doc/help-logs"
+mkdir -p "$LOGDIR"
 built=0
 # dtdocbook must run from the locale help directory: the volume sources use
 # cwd-relative entity paths ("./FPanel/GEntity.sgm", "../../common/..."), which
@@ -66,15 +70,17 @@ for book in "$SRC"/*/book.sgm; do
     printf 'building help volume %-12s ' "$vol" >&2
     # -u: leave the SDL uncompressed (the compressor is the Unix "compress(1)",
     #     which is not part of CDE and may be absent).
+    log="$LOGDIR/$vol.log"
     if env LANG=C SGML_SEARCH_PATH="." DTLCXSEARCHPATH="$LCX" \
          ksh "$DBK/dtdocbook" -u -t "$DBK" -I "$DB/instant/instant" \
              -L "$DB/xlate_locale/xlate_locale" -S "$(command -v nsgmls)" \
              -H "$HTAG2" -o "$OUT/$vol.sdl" "$vol/book.sgm" \
-         >"/tmp/cde-wayland-help-$vol.log" 2>&1 && [ -s "$OUT/$vol.sdl" ]; then
+         >"$log" 2>&1 && [ -s "$OUT/$vol.sdl" ]; then
+        rm -f "$log"
         printf 'ok\n' >&2
         built=$((built + 1))
     else
-        printf 'FAILED (see /tmp/cde-wayland-help-%s.log)\n' "$vol" >&2
+        printf 'FAILED (see %s)\n' "$log" >&2
     fi
 done
 
