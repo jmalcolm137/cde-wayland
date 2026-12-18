@@ -236,6 +236,33 @@ static const char *find_rpcb_vers(unsigned long prog, unsigned long vers,
  * client that queried only the PMAP table would get 0 ("not registered") and
  * report TT_ERR_NOMP.  Translate (program, version, protocol) to the rpcbind
  * netid and read the port out of its "0.0.0.0.<hi>.<lo>" address. */
+/* Parse the rpcbind IPv4 universal address "a.b.c.d.hi.lo" strictly. */
+static int parse_rpcb_port(const char *addr, unsigned long *port)
+{
+    unsigned long part[6];
+    const char *p = addr;
+
+    if (!addr || !*addr)
+        return 0;
+    for (int i = 0; i < 6; i++) {
+        char *end;
+        errno = 0;
+        unsigned long v = strtoul(p, &end, 10);
+        if (errno != 0 || end == p || v > 255)
+            return 0;
+        part[i] = v;
+        if (i < 5) {
+            if (*end != '.')
+                return 0;
+            p = end + 1;
+        } else if (*end != '\0') {
+            return 0;
+        }
+    }
+    *port = (part[4] << 8) | part[5];
+    return 1;
+}
+
 static unsigned long find_port_via_rpcb(unsigned long prog, unsigned long vers,
                                         unsigned long prot)
 {
@@ -244,14 +271,13 @@ static unsigned long find_port_via_rpcb(unsigned long prog, unsigned long vers,
     if (!netid)
         return 0;
     for (int i = 0; i < nrb; i++) {
-        unsigned int a, b, c, d, hi, lo;
+        unsigned long port;
         if (rbmap[i].prog != prog || rbmap[i].vers != vers)
             continue;
-        if (strcmp(rbmap[i].netid, netid) != 0 || !rbmap[i].addr)
+        if (strcmp(rbmap[i].netid, netid) != 0)
             continue;
-        if (sscanf(rbmap[i].addr, "%u.%u.%u.%u.%u.%u",
-                   &a, &b, &c, &d, &hi, &lo) == 6)
-            return ((unsigned long)hi << 8) | lo;
+        if (parse_rpcb_port(rbmap[i].addr, &port))
+            return port;
     }
     return 0;
 }
@@ -360,7 +386,9 @@ static int bind_inet(int type, int family, int port)
         memset(&sa, 0, sizeof sa);
         sa.sin_family = AF_INET;
         sa.sin_port = htons((uint16_t)port);
-        sa.sin_addr.s_addr = htonl(INADDR_ANY);
+        /* Only this host's ToolTalk clients need the portmapper; never expose
+         * an unauthenticated RPC service on external interfaces. */
+        sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (bind(fd, (struct sockaddr *)&sa, sizeof sa) < 0) {
             close(fd);
             return -1;
@@ -370,7 +398,7 @@ static int bind_inet(int type, int family, int port)
         memset(&sa, 0, sizeof sa);
         sa.sin6_family = AF_INET6;
         sa.sin6_port = htons((uint16_t)port);
-        sa.sin6_addr = in6addr_any;
+        sa.sin6_addr = in6addr_loopback;
         if (bind(fd, (struct sockaddr *)&sa, sizeof sa) < 0) {
             close(fd);
             return -1;
@@ -440,12 +468,36 @@ static void serve_unix_abstract(void)
     fprintf(stderr, "tt-portmapper: listening on @/run/rpcbind.sock\n");
 }
 
+static void usage(const char *prog)
+{
+    fprintf(stderr, "usage: %s [-p port]\n", prog);
+}
+
 int main(int argc, char **argv)
 {
     int port = 111;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-p") && i + 1 < argc)
-            port = atoi(argv[++i]);
+        if (!strcmp(argv[i], "-p")) {
+            if (i + 1 >= argc) {
+                usage(argv[0]);
+                return 2;
+            }
+            char *end;
+            errno = 0;
+            long v = strtol(argv[++i], &end, 10);
+            if (errno != 0 || *end != '\0' || v < 1 || v > 65535) {
+                fprintf(stderr, "tt-portmapper: invalid port '%s'\n", argv[i]);
+                return 2;
+            }
+            port = (int)v;
+        } else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+            usage(argv[0]);
+            return 0;
+        } else {
+            fprintf(stderr, "tt-portmapper: unknown option '%s'\n", argv[i]);
+            usage(argv[0]);
+            return 2;
+        }
     }
 
     const char *dbg = getenv("CDE_DEBUG");
