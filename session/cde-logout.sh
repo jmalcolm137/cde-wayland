@@ -49,21 +49,37 @@ if [ -n "$_pal" ]; then
     printf '%s\n' "$_pal" >"$_state/resource-manager" 2>/dev/null || true
 fi
 
+# Reject anything that is not a plausible positive PID before passing a value
+# from a state file to kill(1); "-1" would otherwise target every process we
+# can signal.
+valid_pid() {
+    case "$1" in
+        ''|0*|*[!0-9]*) return 1 ;;
+    esac
+    [ "${#1}" -le 7 ]
+}
+
 # Stop this session's processes without killing an unrelated outer compositor.
 # When run-session.sh recorded the session leader (ttsession), signal its
 # descendants; fall back to name-based pkill only if no PID file is present.
 _rt_dir="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland"
 _spid="$(cat "$_rt_dir/session.pid" 2>/dev/null || true)"
-if [ -n "$_spid" ] && kill -0 "$_spid" 2>/dev/null; then
+if valid_pid "$_spid" && kill -0 "$_spid" 2>/dev/null; then
+    _sid="$(ps -o sid= -p "$_spid" 2>/dev/null | tr -d '[:space:]')"
     pkill -P "$_spid" -f '^/bin/sh .*/cde-palette-watch$' 2>/dev/null || true
     # Walk session descendants: stop clients/daemons first, then compositor.
-    for _proc in dtsession dtwm rpc.cmsd cow; do
-        pkill -x "$_proc" -s "$(ps -o sid= -p "$_spid" 2>/dev/null | tr -d ' ')" 2>/dev/null || true
-    done
-    sleep 1
+    if valid_pid "$_sid"; then
+        for _proc in dtsession dtwm rpc.cmsd cow; do
+            pkill -x "$_proc" -s "$_sid" 2>/dev/null || true
+        done
+        sleep 1
+        pkill -x river -s "$_sid" 2>/dev/null || true
+    fi
     kill "$_spid" 2>/dev/null || true
     _pmpid="$(cat "$_rt_dir/tt-portmapper.pid" 2>/dev/null || true)"
-    [ -n "$_pmpid" ] && kill "$_pmpid" 2>/dev/null || true
+    if valid_pid "$_pmpid"; then
+        kill "$_pmpid" 2>/dev/null || true
+    fi
     rm -f "$_rt_dir/session.pid" "$_rt_dir/tt-portmapper.pid"
 else
     pkill -f '^/bin/sh .*/cde-palette-watch$' 2>/dev/null || true

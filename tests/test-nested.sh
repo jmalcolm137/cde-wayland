@@ -16,9 +16,16 @@ LOG="${CDE_TEST_LOG:-/tmp/cde-wayland-test.log}"
 SMOKE_LOG="${CDE_WSM_SMOKE_LOG:-/tmp/cde-wsm-smoke.log}"
 NESTED_PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/cde-wayland/nested.pid"
 
+valid_pid() {
+    case "$1" in
+        ''|0*|*[!0-9]*) return 1 ;;
+    esac
+    [ "${#1}" -le 7 ]
+}
+
 if [ "${1:-}" = "--stop" ]; then
     _npid="$(cat "$NESTED_PID_FILE" 2>/dev/null || true)"
-    if [ -n "$_npid" ] && kill -0 "$_npid" 2>/dev/null; then
+    if valid_pid "$_npid" && kill -0 "$_npid" 2>/dev/null; then
         # Kill the nested session's process group so an outer River/CoW session
         # on the host is never touched.
         kill -- -"$_npid" 2>/dev/null || kill "$_npid" 2>/dev/null || true
