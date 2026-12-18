@@ -388,25 +388,35 @@ if [ -d "$CDE_BUILD/programs/backdrops" ]; then
                  "$CDE_BUILD/programs/backdrops"/*.bm; do
             [ -f "$f" ] || continue
             _b="$(basename "$f")"; _b="${_b%.*}"
+            # Query width and height in one identify call, convert once, and
+            # copy the result to both backdrop directories instead of running
+            # ImageMagick twice per image.
+            _dims="$("$_conv" identify -format '%w %h' "$f" 2>/dev/null || true)"
+            case "$_dims" in
+                [0-9]*' '[0-9]*)
+                    _w="${_dims%% *}"; _h="${_dims#* }" ;;
+                *)
+                    _w=""; _h="" ;;
+            esac
             # A few backdrops are 8px-wide gradients (SkyLight, SkyDark,
             # Convex, Concave) meant to be stretched, not tiled: tiled, their
             # horizontal dither shows as stripes.  Flatten each row to its
             # average and widen the tile so it reads as a smooth gradient.
             # Real tiles start at ~28px (PinStripe), so 16 is a safe cutoff.
-            _w="$("$_conv" identify -format '%w' "$f" 2>/dev/null || true)"
-            _h="$("$_conv" identify -format '%h' "$f" 2>/dev/null || true)"
-            for d in "$HOME/.dt/backdrops" "$CDE_ROOT/backdrops"; do
-                _png="$d/$_b.png"
-                # Always reconvert: it is cheap and keeps the PNGs in step with
-                # the conversion below.
-                if [ -n "$_w" ] && [ -n "$_h" ] && [ "$_w" -lt 16 ]; then
-                    "$_conv" "$f" -colorspace Gray \
-                        -resize "1x${_h}!" -resize "1920x${_h}!" \
-                        "$_png" 2>/dev/null || rm -f "$_png"
-                else
-                    "$_conv" "$f" "$_png" 2>/dev/null || rm -f "$_png"
-                fi
-            done
+            _tmp_png="$CDE_BUILD/programs/backdrops/.conv-$_b.png.$$"
+            rm -f "$_tmp_png"
+            if [ -n "$_w" ] && [ -n "$_h" ] && [ "$_w" -lt 16 ]; then
+                "$_conv" "$f" -colorspace Gray \
+                    -resize "1x${_h}!" -resize "1920x${_h}!" \
+                    "$_tmp_png" 2>/dev/null || rm -f "$_tmp_png"
+            else
+                "$_conv" "$f" "$_tmp_png" 2>/dev/null || rm -f "$_tmp_png"
+            fi
+            if [ -f "$_tmp_png" ]; then
+                cp -f "$_tmp_png" "$HOME/.dt/backdrops/$_b.png"
+                cp -f "$_tmp_png" "$CDE_ROOT/backdrops/$_b.png"
+            fi
+            rm -f "$_tmp_png"
             _n=$((_n + 1))
         done
         ok "converted $_n backdrops to PNG for CoW"
