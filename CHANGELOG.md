@@ -4,12 +4,14 @@
 
 ### Highlights
 
-- **Zero CoW patches** — updated CoW to `309a008` (which includes upstream
-  transient stacking and unified frame ownership) and dropped both
-  `cow-decoration-hint.patch` and `cow-transient-stacking.patch`.
-- **Full `_MOTIF_WM_HINTS` support** — updated `xlib-wayland` to `b8d7d0c`
-  decoding all `MWM_DECOR_*` and `MWM_FUNC_*` flags (including `ALL`
-  inversion), paired with sparse CoW `decor` profiles in `config/cow.conf`.
+- **Zero CoW patches** — CoW builds unpatched from upstream's latest release,
+  `0.4` (`599ed91`), with both `cow-decoration-hint.patch` and
+  `cow-transient-stacking.patch` dropped in favour of CoW's stock
+  decoration/stacking policy and sparse `decor` profiles.
+- **Full `_MOTIF_WM_HINTS` support** — `xlib-wayland` (pinned to `318790a`,
+  with the Safe C migration, controlled ABI exports and conformance suites)
+  decodes all `MWM_DECOR_*` and `MWM_FUNC_*` flags (including `ALL` inversion),
+  paired with sparse CoW `decor` profiles in `config/cow.conf`.
 - **Hardened C tools & session scripts** — eliminated shell injection in
   `tools/xrdb.c`, fixed XDR leaks in `tools/tt-portmapper.c`, replaced fixed
   sleep loops in `tools/cde-wsm.c` and `tools/cde-palette-colours.c`, cut
