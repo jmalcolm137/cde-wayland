@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck disable=SC2154  # the colours are set by eval from cde-palette-colours
 # cde-cow-colours — give CoW the CDE palette's colours for its own chrome.
 #
 # CoW draws the window frames, the window/workspace menus and the minimized
@@ -22,13 +21,28 @@ export PATH="$CDE_ROOT/bin:${CDE_PREFIX:+$CDE_PREFIX/bin:}$PATH"
 command -v moocow >/dev/null 2>&1 || exit 0
 command -v cde-palette-colours >/dev/null 2>&1 || exit 0
 
-# KEY=#rrggbb lines only, so an incidental message cannot be eval'd.
-vals="$(cde-palette-colours 2>/dev/null | grep -E '^[a-z_]+=#[0-9a-fA-F]{6}$')" || exit 0
-[ -n "$vals" ] || exit 0
-eval "$vals"
-[ -n "${active_bg:-}" ] && [ -n "${active_fg:-}" ] && \
-    [ -n "${inactive_bg:-}" ] && [ -n "${inactive_fg:-}" ] && \
-    [ -n "${primary_bg:-}" ] && [ -n "${primary_fg:-}" ] || exit 0
+# Parse the known KEY=#rrggbb lines directly instead of eval'ing the output.
+active_bg=""; active_fg=""; inactive_bg=""; inactive_fg="";
+primary_bg=""; primary_fg=""
+while IFS='=' read -r key value; do
+    case "$value" in
+        '#'[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
+        *) continue ;;
+    esac
+    case "$key" in
+        active_bg)   active_bg="$value" ;;
+        active_fg)   active_fg="$value" ;;
+        inactive_bg) inactive_bg="$value" ;;
+        inactive_fg) inactive_fg="$value" ;;
+        primary_bg)  primary_bg="$value" ;;
+        primary_fg)  primary_fg="$value" ;;
+    esac
+done <<EOF
+$(cde-palette-colours 2>/dev/null)
+EOF
+[ -n "$active_bg" ] && [ -n "$active_fg" ] && \
+    [ -n "$inactive_bg" ] && [ -n "$inactive_fg" ] && \
+    [ -n "$primary_bg" ] && [ -n "$primary_fg" ] || exit 0
 
 # Convert #rrggbb -> 0xrrggbb in-process (no subshell forks).
 abg="0x${active_bg#\#}"
