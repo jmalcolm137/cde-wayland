@@ -22,6 +22,15 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib.sh"
 
+# Escape a literal string for use as a sed replacement with | as delimiter.
+sed_repl() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//&/\\&}"
+    s="${s//|/\\|}"
+    printf '%s' "$s"
+}
+
 REFRESH=0
 STAGES=()
 for arg in "$@"; do
@@ -101,15 +110,19 @@ stage_prepare() {
         log "build tree is current ($rev); use --refresh to re-copy"
     fi
 
-    sed -e "s|@CDE_PREFIX@|$CDE_PREFIX|g" \
-        -e "s|@CDE_ROOT@|$CDE_ROOT|g" \
-        -e "s|@CPP@|$CPP_BIN|g" \
+    local esc_prefix esc_root esc_cpp
+    esc_prefix="$(sed_repl "$CDE_PREFIX")"
+    esc_root="$(sed_repl "$CDE_ROOT")"
+    esc_cpp="$(sed_repl "$CPP_BIN")"
+    sed -e "s|@CDE_PREFIX@|$esc_prefix|g" \
+        -e "s|@CDE_ROOT@|$esc_root|g" \
+        -e "s|@CPP@|$esc_cpp|g" \
         "$PROJECT_ROOT/build/cde-host.def.in" > "$CDE_BUILD/config/cf/host.def"
 
     # linux.cf defines CppCmd /lib/cpp unconditionally, after host.def is
     # read, so the generated Makefiles bake in a path that does not exist on
     # modern systems.  Fix it in the build tree (pristine source untouched).
-    sed -i -E "s|^([[:space:]]*#define[[:space:]]+CppCmd[[:space:]]+).*|\\1$CPP_BIN|" \
+    sed -i -E "s|^([[:space:]]*#define[[:space:]]+CppCmd[[:space:]]+).*|\\1$esc_cpp|" \
         "$CDE_BUILD/config/cf/linux.cf"
 
     # Some CDE programs (dtcm, dthello) #include Open Motif's Xm bitmaps

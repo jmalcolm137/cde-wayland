@@ -15,6 +15,15 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib.sh"
 
+# Escape a literal string for use as a sed replacement with | as delimiter.
+sed_repl() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//&/\\&}"
+    s="${s//|/\\|}"
+    printf '%s' "$s"
+}
+
 [ -d "$CDE_BUILD" ] || die "no CDE build tree at $CDE_BUILD; run build/build-cde.sh"
 
 DTWM_DIR="$CDE_BUILD/programs/dtwm"
@@ -199,7 +208,7 @@ if ls "$TYPES_DIR"/*.dt >/dev/null 2>&1; then
         # Action definitions hardcode the classic CDE prefix /usr/dt; rewrite
         # it to this installation's root so Dthelpview, DtPrint etc. find
         # their programs.
-        strip_nls "$f" | sed "s|/usr/dt/|$CDE_ROOT/|g" \
+        strip_nls "$f" | sed "s|/usr/dt/|$(sed_repl "$CDE_ROOT")/|g" \
             > "$CDE_ROOT/appconfig/types/C/$b"
         # Also the locale-independent directory: DTDATABASESEARCHPATH's default
         # includes appconfig/types, and %L may not resolve to a directory we
@@ -314,7 +323,7 @@ if [ -n "$_ttc" ] && ls "$CDE_BUILD"/programs/tttypes/*.ptype >/dev/null 2>&1; t
             # paths point at the classic /usr/dt which we relocate.
             _pre="$CDE_ROOT/infolib/etc/$(basename "$_pt")"
             cpp -I"$CDE_BUILD/programs/tttypes" "$_pt" 2>/dev/null \
-                | sed "s|/usr/dt|$CDE_ROOT|g" > "$_pre"
+                | sed "s|/usr/dt|$(sed_repl "$CDE_ROOT")|g" > "$_pre"
             ( cd /tmp && env -u TTPATH "$_ttc" -s -d user -m "$_pre" ) \
                 >/dev/null 2>&1 && _tt_n=$((_tt_n + 1))
         fi
