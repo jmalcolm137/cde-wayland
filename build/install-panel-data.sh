@@ -542,15 +542,21 @@ if [ -f "$_udb" ]; then
     mkdir -p "$_apm"
     _n=0
     while IFS= read -r _rel; do
-        # the database has trailing spaces on some entries
-        _rel="$(printf '%s' "$_rel" | sed 's/[[:space:]]*$//')"
+        # The database has trailing spaces on some entries; strip them with
+        # bash parameter expansion instead of forking sed/dirname/basename per
+        # entry.
+        _rel="${_rel%"${_rel##*[![:space:]]}"}"
         [ -n "$_rel" ] || continue
-        _dir="$_apm/$(dirname "$_rel")"
+        _sub="${_rel%/*}"
+        [ "$_sub" = "$_rel" ] && _sub=""
+        _base="${_rel##*/}"
+        [ -n "$_base" ] || continue
+        _dir="$_apm${_sub:+/$_sub}"
         mkdir -p "$_dir"
-        printf '%s\n' "$(basename "$_rel")" > "$_dir/$(basename "$_rel")"
+        printf '%s\n' "$_base" > "$_dir/$_base"
         # The action's synthesized datatype criteria requires MODE "fx", i.e. a
         # regular *executable* file, so the entry shows as an action icon.
-        chmod 0755 "$_dir/$(basename "$_rel")"
+        chmod 0755 "$_dir/$_base"
         _n=$((_n + 1))
     done < <(sed -n 's|.*install_target = .*/appconfig/appmanager/C/\(.*\)[ \t]*$|\1|p' "$_udb")
     ok "installed $_n Application Manager entries"
